@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-platform-config
+  namespace: ai-platform
+data:
+  USER_SERVICE_URL: "http://user-service:8001"
+  PREDICTION_SERVICE_URL: "http://prediction-service:8002"
+  TRAINING_SERVICE_URL: "http://training-service:8003"
+  MODEL_REGISTRY_URL: "http://model-registry:8004"
+  MONITORING_SERVICE_URL: "http://monitoring-service:8005"
+  ALERT_ERROR_RATE_THRESHOLD: "0.05"
+  ALERT_LATENCY_MS_THRESHOLD: "500"

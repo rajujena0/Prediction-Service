@@ -1,0 +1,83 @@
+pipeline {
+    agent any
+
+    environment {
+        SERVICE     = 'training-service'
+        IMAGE_NAME  = "${REGISTRY_URL}/${SERVICE}"
+        IMAGE_TAG   = "${BUILD_NUMBER}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                dir("${SERVICE}") {
+                    sh 'pip install flake8'
+                    sh 'flake8 app/ --max-line-length=120 --ignore=E501'
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir("${SERVICE}") {
+                    sh 'pip install -r requirements.txt pytest pytest-cov httpx'
+                    sh 'pytest tests/ -v --cov=app --cov-report=xml'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: '**/test-results.xml'
+                }
+            }
+        }
+
+        stage('Build') {
+            steps {
+                dir("${SERVICE}") {
+                    sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} ."
+                    sh "docker tag ${IMAGE_NAME}:${IMAGE_TAG} ${IMAGE_NAME}:latest"
+                }
+            }
+        }
+
+        stage('Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'docker-registry-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh "echo $DOCKER_PASS | docker login ${REGISTRY_URL} -u $DOCKER_USER --password-stdin"
+                    sh "docker push ${IMAGE_NAME}:${IMAGE_TAG}"
+                    sh "docker push ${IMAGE_NAME}:latest"
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                dir("${SERVICE}/k8s") {
+                    sh "sed -i 's|IMAGE_PLACEHOLDER|${IMAGE_NAME}:${IMAGE_TAG}|g' deployment.yaml"
+                    sh 'kubectl apply -f deployment.yaml'
+                    sh 'kubectl apply -f service.yaml'
+                    sh "kubectl rollout status deployment/${SERVICE}"
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            echo "Pipeline failed for ${SERVICE}. Check logs above."
+        }
+        success {
+            echo "Successfully deployed ${SERVICE}:${IMAGE_TAG}"
+        }
+    }
+}

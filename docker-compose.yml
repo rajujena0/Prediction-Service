@@ -1,0 +1,88 @@
+version: "3.9"
+
+networks:
+  ai-platform:
+    driver: bridge
+
+services:
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - USER_SERVICE_URL=http://user-service:8001
+      - PREDICTION_SERVICE_URL=http://prediction-service:8002
+      - TRAINING_SERVICE_URL=http://training-service:8003
+      - MODEL_REGISTRY_URL=http://model-registry:8004
+      - MONITORING_SERVICE_URL=http://monitoring-service:8005
+      - SECRET_KEY=${SECRET_KEY:-changeme}
+    depends_on:
+      - user-service
+      - prediction-service
+      - training-service
+      - model-registry
+      - monitoring-service
+    networks:
+      - ai-platform
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./users.db}
+      - SECRET_KEY=${SECRET_KEY:-changeme}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=60
+    networks:
+      - ai-platform
+
+  prediction-service:
+    build: ./prediction-service
+    ports:
+      - "8002:8002"
+    environment:
+      - MODEL_REGISTRY_URL=http://model-registry:8004
+      - MONITORING_SERVICE_URL=http://monitoring-service:8005
+    volumes:
+      - model-storage:/app/models
+    networks:
+      - ai-platform
+
+  training-service:
+    build: ./training-service
+    ports:
+      - "8003:8003"
+    environment:
+      - MODEL_REGISTRY_URL=http://model-registry:8004
+      - MONITORING_SERVICE_URL=http://monitoring-service:8005
+    volumes:
+      - model-storage:/app/models
+      - training-data:/app/data
+    networks:
+      - ai-platform
+
+  model-registry:
+    build: ./model-registry
+    ports:
+      - "8004:8004"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./registry.db}
+      - STORAGE_PATH=/app/storage
+    volumes:
+      - model-storage:/app/storage
+    networks:
+      - ai-platform
+
+  monitoring-service:
+    build: ./monitoring-service
+    ports:
+      - "8005:8005"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./monitoring.db}
+    networks:
+      - ai-platform
+
+volumes:
+  model-storage:
+  training-data:
